@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curriculum data hub</title>
+<meta name="claude:search" content="A one-page case study of a curriculum data lakehouse on Databricks, with an interactive architecture diagram. Click each component to see the design decision, the trade-off and what would change at scale. Includes a decision log, a mapping to a senior data engineer role, and next steps. Portfolio page, engineering case study.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8edf8);--soft:light-dark(#4a5a7a,#a9b6d3);--line:light-dark(#d9e0ee,#22345c);--panel:light-dark(#f3f6fb,#0e1b3d);--band:#0b1f4b;--acc:#e0115f;--acc2:light-dark(#fde7ef,#3a0d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:12px}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.lead{color:var(--soft);max-width:68ch;margin:0 0 24px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+nav{background:var(--band);color:#fff;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:14px max(5vw,16px)}
+nav b{font-family:"Red Hat Display";font-size:18px;margin-right:auto}
+nav a{text-decoration:none;opacity:.85;padding:10px 0}
+nav a:hover{opacity:1;text-decoration:underline}
+.hero{background:var(--band);color:#fff;padding-top:clamp(20px,3vw,40px)}
+.hero h1{font-size:clamp(34px,5vw,52px);max-width:18ch}
+.hero p{color:#c7d2ec;max-width:62ch;font-size:17px;margin:16px 0 28px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#24396d;border-radius:10px;overflow:hidden}
+.stats div{background:#0f2659;padding:16px 18px}
+.stats strong{display:block;font-family:"Red Hat Display";font-size:clamp(26px,3vw,36px)}
+.stats span{color:#c7d2ec;font-size:14px}
+.stats div:first-child strong{color:#ff5b93}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<nav aria-label="Sections"><b>Michael Wang</b><a href="#architecture">Architecture</a><a href="#decisions">Decisions</a><a href="#role">Role fit</a><a href="#next">At scale</a><a href="https://github.com/muder123/course-catalogue-lakehouse">Code</a></nav>
+<header class="hero band" style="padding-top:clamp(20px,3vw,40px)">
+<div class="wrap">
+<h1>Curriculum data hub on Databricks</h1>
+<p>A university's single source of truth for course data: JSON from a curriculum system lands every 15–30 minutes, becomes governed SCD Type 2 history, and is modelled in dbt into a domain hub that feeds apps, a public website and analytics. This page is a concept rebuild of a solution I designed and delivered, with synthetic data and generalised names.</p>
+<div class="stats">
+<div><strong>SCD Type 2</strong><span>full history, deletes included</span></div>
+<div><strong>15–30 min</strong><span>target source refresh</span></div>
+<div><strong>~100</strong><span>dbt models in the wider hub</span></div>
+<div><strong>4</strong><span>consumer groups served from one hub</span></div>
+</div>
+</div>
+</header>
+
+<style>
+#architecture{background:var(--bg)}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;position:relative}
+.col h3{font-size:15px;font-family:"Red Hat Text";font-weight:600;color:var(--soft);margin:0 0 10px}
+.col{display:flex;flex-direction:column;gap:10px;position:relative}
+.col:not(:last-child)::after{content:"";position:absolute;right:-22px;top:50%;width:16px;height:16px;border-top:3px solid var(--acc);border-right:3px solid var(--acc);transform:translateY(-50%) rotate(45deg)}
+.node{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:64px;transition:border-color .15s,background .15s}
+.node small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.node:hover{border-color:var(--acc)}
+.node[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.node[aria-pressed=true] small{color:#c7d2ec}
+.node.future{border-style:dashed}
+.plat{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.plat span{color:var(--soft);font-size:14px;width:100%}
+.plat .node{min-height:0;flex:1 1 200px}
+.card{margin-top:24px;border-radius:12px;background:var(--acc2);padding:clamp(18px,2.5vw,28px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:24px}
+.card h3{font-size:clamp(24px,2.6vw,30px)}
+.card .what{color:var(--soft);margin:10px 0 0}
+.card dl{margin:0;display:grid;gap:14px}
+.card dt{font-weight:600;color:var(--acc)}
+.card dd{margin:2px 0 0}
+.hint{font-size:14px;color:var(--soft);margin:10px 0 0}
+@media(max-width:820px){.flow{grid-template-columns:minmax(0,1fr);gap:30px}.col:not(:last-child)::after{right:auto;left:50%;top:auto;bottom:-22px;transform:translateX(-50%) rotate(135deg)}.card{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="architecture" class="band">
+<div class="wrap">
+<h2>Each layer has one job, and every choice has a reason</h2>
+<p class="lead">Click any component to see what it does, the decision behind it, the trade-off I accepted, and what I would change at a larger scale.</p>
+<div class="flow">
+<div class="col"><h3>Sources</h3>
+<button class="node" data-k="src">Curriculum SaaS<small>JSON per item via integration platform</small></button>
+<button class="node" data-k="api">Other REST APIs<small>Workflow and scholarship systems</small></button>
+</div>
+<div class="col"><h3>Ingest · Databricks</h3>
+<button class="node" data-k="raw">Raw streaming tables<small>Auto Loader, declarative pipeline</small></button>
+<button class="node" data-k="scd">Source layer, SCD Type 2<small>AUTO CDC with config-driven deletes</small></button>
+</div>
+<div class="col"><h3>Model · dbt</h3>
+<button class="node" data-k="stg">Staging<small>Typed, cleaned, tested</small></button>
+<button class="node" data-k="hub">Domain data hub<small>Single source of truth</small></button>
+</div>
+<div class="col"><h3>Serve</h3>
+<button class="node" data-k="bi">Analytics and BI<small>Read the hub directly</small></button>
+<button class="node" data-k="out">Apps and public website<small>Shaped schemas per consumer</small></button>
+<button class="node future" data-k="ai">AI and APIs<small>Next, once the hub is proven</small></button>
+</div>
+</div>
+<div class="plat"><span>Across every layer</span>
+<button class="node" data-k="uc">Unity Catalog and environments</button>
+<button class="node" data-k="cicd">Asset Bundles and CI/CD</button>
+<button class="node" data-k="dq">Data quality and monitoring</button>
+<button class="node" data-k="iac">Terraform on AWS</button>
+</div>
+<article class="card" id="card" aria-live="polite"></article>
+<p class="hint">Concept rebuild: synthetic data, no client code, and system names generalised.</p>
+</div>
+</section>
+
+<style>
+#decisions{background:var(--panel)}
+.adr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.adr article{background:var(--bg);border-radius:12px;padding:20px 22px;border:1px solid var(--line)}
+.adr h3{font-size:20px;margin-bottom:10px}
+.adr p{margin:6px 0 0}
+.adr .tag{font-weight:600;color:var(--acc)}
+.adr .no h3::after{content:" · not chosen";color:var(--acc);font-family:"Red Hat Text";font-size:15px;font-weight:600}
+</style>
+<section id="decisions" class="band">
+<div class="wrap">
+<h2>Six decisions that shaped the design</h2>
+<p class="lead">The options considered, what was chosen, and why. Including the one I argued against.</p>
+<div class="adr" id="adr"></div>
+</div>
+</section>
+
+<style>
+#role{background:var(--bg)}
+.fit{display:grid;gap:0;border-top:1px solid var(--line)}
+.fit div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:18px;padding:14px 0;border-bottom:1px solid var(--line)}
+.fit b{font-weight:600}
+.fit button{background:none;border:0;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:3px}
+@media(max-width:600px){.fit div{grid-template-columns:minmax(0,1fr);gap:4px}}
+</style>
+<section id="role" class="band">
+<div class="wrap">
+<h2>What this shows for a senior data engineer</h2>
+<p class="lead">Each requirement links to the part of the design that demonstrates it.</p>
+<div class="fit" id="fit"></div>
+</div>
+</section>
+
+<style>
+#next{background:var(--band);color:#fff}
+#next .lead{color:#c7d2ec}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.steps div{border-top:4px solid var(--acc);padding-top:12px}
+.steps h3{font-size:20px;margin-bottom:6px}
+.steps p{margin:0;color:#dbe3f5}
+footer{background:var(--band);color:#c7d2ec;border-top:1px solid #24396d;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+</style>
+<section id="next" class="band">
+<div class="wrap">
+<h2>What I would change at a larger scale</h2>
+<p class="lead">The design fits one university today. These are the next moves for a multi-tenant SaaS platform on AWS.</p>
+<div class="steps">
+<div><h3>Event-driven, not timed</h3><p>Trigger dbt when the pipeline finishes, and ingestion on file arrival, instead of a fixed one-hour offset.</p></div>
+<div><h3>Data contracts per consumer</h3><p>Version the shaped consumer schemas as contracts, with tests that fail before a breaking change ships.</p></div>
+<div><h3>Tenant isolation</h3><p>Catalog or schema per tenant in Unity Catalog, row filters for shared tables, and audited access.</p></div>
+<div><h3>Observability as a product</h3><p>Freshness, volume and expectation results from the event log and system tables, on one dashboard with alerts.</p></div>
+</div>
+</div>
+</section>
+<footer class="band" style="padding-block:20px">
+<div class="wrap"><span>Michael Wang · Senior Data Engineer · Brisbane</span><span><a href="https://github.com/muder123/course-catalogue-lakehouse">GitHub repo</a> · <a href="https://www.linkedin.com/in/mr-yuchen-wang">LinkedIn</a></span></div>
+</footer>
+
+<script>
+{
+const C={
+src:{t:"Curriculum SaaS via integration platform",w:"An existing integration platform extracts from the curriculum system and drops one JSON payload per curriculum item (course, study area, subject, module) into a landing volume.",d:"Let the integration platform own extraction and the lakehouse own history, quality and modelling. No custom API client to maintain for this source.",o:"One extra hop and a dependency on another team's flow. Payloads arrive item by item, so many small files.",s:"Trigger ingestion on file arrival, and compact small files as volume grows."},
+api:{t:"REST API ingestion",w:"Batch jobs fetch workflow and scholarship data from REST APIs, land it in bronze, then run an apply-deletion task in the same job that keeps only the records present in the latest fetch.",d:"These APIs return current state only, with no delete signal, so anything missing from the latest fetch is treated as deleted, as an explicit chained task.",o:"Snapshot comparison costs more compute than true CDC. Acceptable for small reference sets, not for large ones.",s:"Move to incremental endpoints or change feeds where the source offers them."},
+raw:{t:"Raw streaming tables",w:"Auto Loader in a Lakeflow Declarative Pipeline reads new JSON files into raw streaming tables, with checkpoints, schema evolution and rescued data.",d:"Auto Loader over hand-rolled file listing: exactly-once processing from checkpoints, and schema drift captured instead of failing the pipeline.",o:"Nested JSON needs schema hints, and a 15–30 minute cadence costs more than a nightly batch. The business needed same-day curriculum changes.",s:"Serverless pipelines with file-notification mode for high-volume sources."},
+scd:{t:"Source layer: SCD Type 2 with AUTO CDC",w:"AUTO CDC flows build SCD Type 2 tables keyed on each entity, sequenced by the source change timestamp. A delete arrives as a payload with deleted_on and deleted_by set and most other fields empty; a per-dataset JSON config supplies the condition that turns it into a delete.",d:"Declarative CDC over hand-written MERGE: less code, out-of-order events handled, and a new dataset is a new config entry rather than new code.",o:"Less low-level control than MERGE, so I keep the MERGE pattern ready for cases the declarative API can't express.",s:"Generate pipelines from config across many sources, with expectations on keys and sequence columns."},
+stg:{t:"Staging models in dbt",w:"dbt models type and clean the source tables, expose current records, and run tests on keys, relationships and accepted values.",d:"Separate ingestion (Databricks jobs) from modelling (dbt): clear ownership, dbt's testing and docs, and personal dev builds that defer to production data.",o:"Two schedulers to coordinate. Today the dbt build runs an hour after ingestion.",s:"Chain dbt to pipeline completion in one orchestrated job, or move stable models into materialized views."},
+hub:{t:"Domain data hub",w:"The gold layer is the single source of truth for curriculum data. Consumer-specific outputs are shaped from it into their own schemas, never built from raw data.",d:"One governed hub with thin consumer layers on top, so every app, site and report agrees on what a course is.",o:"Consumers wait for the hub's cadence, and shaped outputs add models to maintain.",s:"Treat each shaped output as a versioned data contract with its own tests."},
+bi:{t:"Analytics and BI",w:"Internal analytics teams query the domain hub directly through Unity Catalog grants.",d:"Direct access to governed gold tables instead of extracts, so reports always match the hub.",o:"Analysts depend on the hub's model, so changes need communication.",s:"Certified semantic models and metric definitions on top of the hub."},
+out:{t:"Apps and public website",w:"Vendors building low-code apps and the public website each get a schema shaped to their needs. App data flows on into a separate analytics platform; website data is picked up by the integration platform's outbound flow.",d:"Shape data for each consumer inside the lakehouse, so vendors never reach into core tables.",o:"Each consumer adds a small set of models and an interface to keep stable.",s:"Publish shaped outputs through governed sharing or APIs with versioning."},
+ai:{t:"AI and APIs (next)",w:"Planned: serve the hub to AI use cases and APIs once it has proven reliable.",d:"Prove the data first, then expose it more widely. AI on untrusted data multiplies errors.",o:"Value arrives later, but on a foundation people trust.",s:"Ground agents on the hub's governed entities and definitions."},
+uc:{t:"Unity Catalog and environments",w:"Personal dev catalogs for building; shared dev catalogs per layer (landing, source, staging, domain) as the QA environment; matching production catalogs without the dev prefix.",d:"Catalog per layer per environment, with grants to groups, so promotion is a change of target rather than of code.",o:"More catalogs to manage, and personal catalogs need cleaning up.",s:"Manage catalogs, grants and storage in Terraform, with tenant-level isolation."},
+cicd:{t:"Asset Bundles and CI/CD",w:"Ingestion is packaged as Asset Bundles; developers deploy to their own dev catalog. dbt is deployed by GitHub Actions reading YAML config, with a target flag that controls whether a change flows to production.",d:"Everything defined as code and promoted through the same path, so dev and prod differ only in configuration.",o:"Production bundle deploys are still run by an admin today.",s:"Fully automated promotion with approvals in the pipeline."},
+dq:{t:"Data quality and monitoring",w:"Expectations in the pipeline, dbt tests in modelling, and monitoring of DBU and storage cost.",d:"Check quality at both entry points: reject or flag bad records at ingestion, and test business rules in dbt.",o:"Quality rules live in two tools, so they need a shared convention.",s:"Freshness and volume checks from the event log and system tables, with alerts."},
+iac:{t:"Terraform on AWS",w:"This repo's infrastructure: an S3 landing bucket and Terraform state in S3 with native locking, with Terraform for the platform and bundles for workloads.",d:"Platform resources change rarely and need tight control; workloads change daily. Separate tools for each.",o:"Two infrastructure-as-code tools to know, though bundles run Terraform underneath.",s:"Modules for repeated patterns, and plan-on-pull-request in CI."}
+};
+const A=[
+{t:"Lakebase as the transactional store",no:1,c:"A managed Postgres inside Databricks to hold curriculum data, synced with Delta.",w:"Overkill for this use case and an added risk; the integration platform was already in place and paid for, so it stayed the system of movement."},
+{t:"Declarative AUTO CDC over hand-written MERGE",c:"MERGE statements per entity, or declarative CDC flows.",w:"Less code, out-of-order handling, and config-driven onboarding of new datasets."},
+{t:"Separate ingestion and modelling",c:"One Databricks pipeline end to end, or Databricks for ingestion and dbt for modelling.",w:"Clear ownership, dbt tests and docs, and deferral to production in personal dev builds."},
+{t:"dbt for modelling, not pipeline views",c:"Materialized views in Lakeflow Declarative Pipelines, or dbt models run as a Databricks job.",w:"dbt gave a SQL-first team tests, docs, lineage and deferral to production across about 100 models. For a Python-first team, or where modelling must stream, I would build the gold layer as materialized views in the same pipeline."},
+{t:"Deletes handled per source type",c:"One generic delete rule, or a rule matched to how each source signals deletes.",w:"Curriculum payloads flag deletes with deleted_on and deleted_by, so a per-dataset config condition applies them in AUTO CDC. APIs with no delete signal chain a step that keeps only the latest fetch."},
+{t:"Federation over copying",c:"Copy data from other platforms, or read it in place through catalog federation.",w:"Set up by the platform team and built on by the project. Reading in place keeps ownership with the source and avoids pipelines that only move data."}
+];
+const F=[
+["Databricks streaming and batch workflows","scd","Declarative pipeline with Auto Loader and AUTO CDC"],
+["Python, Spark and SQL","raw","Pipeline code in Python, models in SQL"],
+["Cloud data platforms, ideally AWS","iac","S3 landing and Terraform state on AWS"],
+["ETL and modern ingestion patterns","api","Files via integration platform, REST APIs, federation"],
+["Unity Catalog design","uc","Catalog per layer per environment, group grants"],
+["Infrastructure as code with Terraform","iac","Platform in Terraform, workloads in bundles"],
+["CI/CD and source control","cicd","Bundles, GitHub Actions, target-based promotion"],
+["Data quality, monitoring, performance","dq","Expectations, dbt tests, cost monitoring"],
+["Business requirements to solutions","hub","One hub, shaped outputs for each consumer"]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const card=document.getElementById("card");
+const show=(k,scroll)=>{
+const c=C[k];if(!c)return;
+document.querySelectorAll(".node").forEach(n=>n.setAttribute("aria-pressed",n.dataset.k===k?"true":"false"));
+card.innerHTML=`<div><h3>${esc(c.t)}</h3><p class="what">${esc(c.w)}</p></div><dl><div><dt>Decision</dt><dd>${esc(c.d)}</dd></div><div><dt>Trade-off</dt><dd>${esc(c.o)}</dd></div><div><dt>At scale</dt><dd>${esc(c.s)}</dd></div></dl>`;
+if(scroll)document.getElementById("architecture").scrollIntoView({behavior:"smooth"});
+};
+document.querySelectorAll(".node").forEach(n=>n.addEventListener("click",()=>show(n.dataset.k)));
+document.getElementById("adr").innerHTML=A.map(a=>`<article class="${a.no?"no":""}"><h3>${esc(a.t)}</h3><p><span class="tag">Considered:</span> ${esc(a.c)}</p><p><span class="tag">${a.no?"Why not":"Why"}:</span> ${esc(a.w)}</p></article>`).join("");
+document.getElementById("fit").innerHTML=F.map(f=>`<div><b>${esc(f[0])}</b><button type="button" data-go="${esc(f[1])}">${esc(f[2])}</button></div>`).join("");
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go,true)));
+show("scd");
+}
+</script>
+</body>
+</html>
